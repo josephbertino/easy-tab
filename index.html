@@ -230,7 +230,6 @@ header { display: flex; align-items: baseline; gap: 12px 20px; flex-wrap: wrap; 
 
   <div class="toolbar">
     <button class="tool" data-act="addcol" title="Insert column after cursor (space)">[+ col]</button>
-    <button class="tool touch-only" data-act="addhalf" title="Insert a 1-dash step (shift+space)">[+ half]</button>
     <button class="tool" data-act="delcol" title="Delete column (shift+backspace)">[- col]</button>
     <button class="tool" data-act="bar" title="Bar line (|)">[| bar]</button>
     <button class="tool" data-act="rs" title="Repeat start ([)">[|: repeat start]</button>
@@ -252,7 +251,7 @@ header { display: flex; align-items: baseline; gap: 12px 20px; flex-wrap: wrap; 
   <span id="st-file"></span>
 </div></div>
 
-<div class="help" id="help"><div class="box"><p>Easy Tab is a free ukulele tab maker that runs in your browser</p><dl><dt>← → / a d</dt><dd>column</dd><dt>↑ ↓ / w s</dt><dd>string</dd><dt>⌥↑ ⌥↓ / ⌥w ⌥s</dt><dd>row</dd><dt>home end</dt><dd>first / last column</dd><div class="gap"></div><dt>0–9</dt><dd>fret (two quick digits for 10–15)</dd><dt>x</dt><dd>muted string</dd><dt>h</dt><dd>hold to the next note</dd><dt>space</dt><dd>insert column</dd><dt>⇧→ ⇧space</dt><dd>1-dash step instead of 2</dd><dt>⌫</dt><dd>clear note, or delete an empty column</dd><dt>⇧⌫</dt><dd>delete column</dd><dt>enter</dt><dd>new row</dd><div class="gap"></div><dt>|</dt><dd>bar</dd><dt>[ ]</dt><dd>repeat start / end</dd><dt>0–9 on :|</dt><dd>repeat count</dd><dt>⌫ on :|</dt><dd>remove the count</dd><div class="gap"></div><dt>p</dt><dd>play column</dd><dt>m</dt><dd>sound on / off</dd><div class="gap"></div><dt>⌘Z ⇧⌘Z</dt><dd>undo / redo</dd><dt>⌘S ⇧⌘S</dt><dd>save / save as</dd><dt>⌘O</dt><dd>open .json or .txt</dd><dt>⌘E</dt><dd>export .txt</dd><dt>⌘P</dt><dd>print</dd></dl></div></div>
+<div class="help" id="help"><div class="box"><p>Easy Tab is a free ukulele tab maker that runs in your browser</p><dl><dt>← → / a d</dt><dd>column</dd><dt>↑ ↓ / w s</dt><dd>string</dd><dt>⌥↑ ⌥↓ / ⌥w ⌥s</dt><dd>row</dd><dt>home end</dt><dd>first / last column</dd><div class="gap"></div><dt>0–9</dt><dd>fret (two quick digits for 10–15)</dd><dt>x</dt><dd>muted string</dd><dt>h</dt><dd>hold to the next note</dd><dt>space</dt><dd>insert column</dd><dt>⌫</dt><dd>clear note, or delete an empty column</dd><dt>⇧⌫</dt><dd>delete column</dd><dt>enter</dt><dd>new row</dd><div class="gap"></div><dt>|</dt><dd>bar</dd><dt>[ ]</dt><dd>repeat start / end</dd><dt>0–9 on :|</dt><dd>repeat count</dd><dt>⌫ on :|</dt><dd>remove the count</dd><div class="gap"></div><dt>p</dt><dd>play column</dd><dt>m</dt><dd>sound on / off</dd><div class="gap"></div><dt>⌘Z ⇧⌘Z</dt><dd>undo / redo</dd><dt>⌘S ⇧⌘S</dt><dd>save / save as</dd><dt>⌘O</dt><dd>open .json or .txt</dd><dt>⌘E</dt><dd>export .txt</dd><dt>⌘P</dt><dd>print</dd></dl></div></div>
 <div id="print-out"></div>
 
 <input type="file" id="file-input" accept=".json,.txt,application/json,text/plain" hidden>
@@ -277,11 +276,11 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 // ---------- model ----------
 
-// an empty column is a 2-dash step, or a 1-dash step when `half` (w: 1)
-const emptyCol = half => (half ? { t: 'n', n: [null, null, null, null], w: 1 } : { t: 'n', n: [null, null, null, null] });
+// every column is one character wide (wider only for a note like 10 or 3h5); an empty one is a dash
+const emptyCol = () => ({ t: 'n', n: [null, null, null, null] });
 const hasNote = c => c.t === 'n' && c.n.some(v => v !== null);
 const newRow = (heading = '') => ({ heading, cols: [emptyCol()] });
-const newSong = () => ({ title: '', tuning: 'standard', rows: [newRow()] });
+const newSong = () => ({ v: 2, title: '', tuning: 'standard', rows: [newRow()] });
 
 let song = newSong();
 let cur = { row: 0, col: 0, str: 0 };
@@ -336,19 +335,13 @@ function restore(from, to) {
 
 function insertAfter(col) {
   const cols = row().cols;
-  // a fresh row's placeholder column gets replaced rather than kept in front
-  if (col.t !== 'n' && cols.length === 1 && cols[0].t === 'n' && cols[0].n.every(v => v === null)) {
-    cols[0] = col;
-    return;
-  }
   cols.splice(cur.col + 1, 0, col);
   cur.col++;
 }
 
-// notes go after bars, repeats and 1-dash steps, never into them
+// notes go after bars and repeats, never into them
 function ensureNoteCol() {
-  const c = curCol();
-  if (c.t !== 'n' || (c.w === 1 && !hasNote(c))) insertAfter(emptyCol());
+  if (curCol().t !== 'n') insertAfter(emptyCol());
 }
 
 function deleteCol(moveLeft) {
@@ -362,17 +355,15 @@ function deleteCol(moveLeft) {
 
 function colText(c) {
   let lines, ann = '';
-  if (c.t === 'n' && c.w === 1 && !hasNote(c)) {
-    lines = Array(4).fill('-');
-  } else if (c.t === 'n') {
+  if (c.t === 'n') {
     const w = Math.max(1, ...c.n.map(v => (v ? v.length : 0)));
-    lines = c.n.map(v => (v || '').padEnd(w, '-') + '-');
+    lines = c.n.map(v => (v || '').padEnd(w, '-'));
   } else if (c.t === 'bar') {
-    lines = Array(4).fill('|-');
+    lines = Array(4).fill('|');
   } else if (c.t === 'rs') {
-    lines = Array(4).fill('|:-');
+    lines = Array(4).fill('|:');
   } else {
-    lines = Array(4).fill(':|-');
+    lines = Array(4).fill(':|');
     if (c.x) ann = 'x' + c.x;
   }
   const w = Math.max(lines[0].length, ann.length);
@@ -383,7 +374,7 @@ function colText(c) {
 function rowCells(r, T, from = 0, to = r.cols.length) {
   const raw = r.cols.slice(from, to);
   const nw = Math.max(...T.strings.map(s => s.length));
-  const prefix = { ann: ' '.repeat(nw + 2), lines: T.strings.map(s => s.padEnd(nw, ' ') + '|-') };
+  const prefix = { ann: ' '.repeat(nw + 1), lines: T.strings.map(s => s.padEnd(nw, ' ') + '|') };
   const cols = raw.map(colText);
   let suffix = { ann: ' ', lines: Array(4).fill('|') };
   const last = raw[raw.length - 1];
@@ -426,7 +417,7 @@ function rowPieces(r, T, max) {
   const isEnd = c => c.t === 'bar' || c.t === 're';
   const pieces = [];
   for (let i = 0; i < r.cols.length; ) {
-    let w = nw + 3, j = i;   // "A|-" before the columns and "|" after
+    let w = nw + 2, j = i;   // "A|" before the columns and "|" after
     while (j < r.cols.length && (j === i || w + widths[j] <= max)) w += widths[j++];
     if (j < r.cols.length) {
       let b = j - 1;
@@ -461,21 +452,38 @@ function sanitizeCol(c) {
     const v = Array.isArray(c.n) ? c.n[i] : null;
     return v == null || v === '' ? null : String(v).slice(0, 3);
   });
-  const col = { t: 'n', n };
-  if (c.w === 1) col.w = 1;
-  if (c.h) col.h = true;
-  return col;
+  return c.h ? { t: 'n', n, h: true } : { t: 'n', n };
+}
+
+// songs saved before format 2 drew a dash after every column (none after a 1-dash step,
+// marked w: 1) and one at the start of every row. spell those dashes out as empty columns
+// so an old song looks exactly the same
+function upgradeCols(cols) {
+  const out = [emptyCol()];
+  cols.forEach((c, i) => {
+    out.push(c);
+    const empty = c && c.t === 'n' && !(Array.isArray(c.n) && c.n.some(v => v != null && v !== ''));
+    const closesRow = i === cols.length - 1 && c && (c.t === 'bar' || c.t === 're');
+    // a repeat count of 10 or more already widened its :| by the dash
+    const wideCount = c && c.t === 're' && c.x >= 10;
+    if (!(empty && c.w === 1) && !closesRow && !wideCount) out.push(emptyCol());
+  });
+  return out;
 }
 
 function loadJSON(text) {
   const o = JSON.parse(text);
   const s = o && o.song ? o.song : o;
   if (!s || !Array.isArray(s.rows)) throw new Error('not an Easy Tab song file');
+  const upgrade = s.v !== 2;
   const rows = s.rows.map(r => {
-    const cols = Array.isArray(r && r.cols) ? r.cols.map(sanitizeCol) : [];
+    let raw = Array.isArray(r && r.cols) ? r.cols : [];
+    if (upgrade) raw = upgradeCols(raw);
+    const cols = raw.map(sanitizeCol);
     return { heading: String((r && r.heading) || ''), cols: cols.length ? cols : [emptyCol()] };
   });
   return {
+    v: 2,
     title: String(s.title || ''),
     tuning: TUNINGS[s.tuning] ? s.tuning : 'standard',
     rows: rows.length ? rows : [newRow()],
@@ -492,7 +500,7 @@ const STRING_LINE = /^\s*([A-Ga-g][#b]?)\s*\|/;
 
 function parseTxt(text) {
   const lines = text.replace(/\t/g, '    ').split(/\r?\n/);
-  const s = { title: '', tuning: 'standard', rows: [] };
+  const s = { v: 2, title: '', tuning: 'standard', rows: [] };
   let heading = '', ann = null, titleSet = false, tuningSet = false;
 
   for (let i = 0; i < lines.length; i++) {
@@ -542,49 +550,39 @@ function parseBlock(ls, ann) {
   const at = (k, i) => bodies[k][i] || '-';
   const isDash = ch => ch === '-' || ch === ' ' || ch === '=';
   const isNote = ch => !isDash(ch) && ch !== '|' && ch !== ':' && ch !== '*';
+  const dotty = c => c === ':' || c === '*';
   const K = [0, 1, 2, 3];
   const cols = [];
-  let dashes = 0;
-  // each column is followed by one spacer dash; extra pairs of dashes are 2-dash steps
-  // and an odd one left over is a 1-dash step
-  const flush = () => {
-    const extra = Math.max(0, dashes - 1);
-    for (let r = 0; r < Math.floor(extra / 2); r++) cols.push(emptyCol());
-    if (extra % 2) cols.push(emptyCol(true));
-    dashes = 0;
-  };
 
+  // every character position is a column. a note longer than one character (10, 3h5)
+  // makes its column wider, and the other strings are padded with dashes
   let i = 0;
   while (i < n) {
     const ch = K.map(k => at(k, i)), nx = K.map(k => at(k, i + 1));
-    const dotty = c => c === ':' || c === '*';
-
-    if (ch.every(isDash)) { dashes++; i++; continue; }
 
     if (ch.some(dotty) && ch.every(c => dotty(c) || isDash(c)) && nx.every(c => c === '|')) {
-      flush();
       let x = null;
       if (ann) {
         const m = ann.slice(Math.max(0, off + i - 1), off + i + 6).match(/x\s*(\d+)/i);
         if (m) x = Math.max(1, Math.min(99, +m[1]));
       }
       cols.push({ t: 're', x });
-      i += 2;
+      // a count of 10 or more pads the :| with a dash, which belongs to it
+      i += x >= 10 ? 3 : 2;
       continue;
     }
 
     if (ch.every(c => c === '|')) {
-      const adjacentBar = dashes === 0 && cols.length && cols[cols.length - 1].t === 'bar';
-      flush();
       if (nx.some(dotty) && nx.every(c => dotty(c) || isDash(c))) { cols.push({ t: 'rs' }); i += 2; }
-      else { if (!adjacentBar) cols.push({ t: 'bar' }); i++; }
+      else { cols.push({ t: 'bar' }); i++; }
       continue;
     }
 
-    flush();
-    let j = i;
-    while (j < n && K.some(k => isNote(at(k, j)))) j++;
-    if (j === i) { i++; continue; }
+    if (!ch.some(isNote)) { cols.push(emptyCol()); i++; continue; }
+
+    // the column runs on while some string's note does
+    let j = i + 1;
+    while (j < n && K.some(k => isNote(at(k, j)) && isNote(at(k, j - 1)))) j++;
     const col = emptyCol();
     K.forEach(k => { col.n[k] = bodies[k].slice(i, j).replace(/[-\s|:*=]/g, '') || null; });
     // a hold line that carries on past the note starts a hold here; one that stops at it only ends one
@@ -592,7 +590,6 @@ function parseBlock(ls, ann) {
     cols.push(col);
     i = j;
   }
-  flush();
   if (!cols.length) cols.push(emptyCol());
   return { names, cols };
 }
@@ -809,7 +806,6 @@ function describeCol(c) {
   const T = TUNINGS[song.tuning];
   if (c.t === 'bar') return 'bar line';
   if (c.t === 'rs') return 'repeat start';
-  if (c.w === 1 && !hasNote(c)) return '1-dash step';
   if (c.t === 're') return c.x
     ? `repeat end x${c.x} · type a number to change the count, ⌫ to remove it`
     : 'repeat end, no count · type a number to add one';
@@ -877,7 +873,7 @@ async function writeWithPicker(text, name, type, desc, ext, handle) {
 }
 
 async function saveProject(saveAs) {
-  const text = JSON.stringify({ app: 'easy-tab', version: 1, song }, null, 2);
+  const text = JSON.stringify({ app: 'easy-tab', version: 2, song }, null, 2);
   const name = baseName() + '.json';
   try {
     if (window.showSaveFilePicker) {
@@ -1000,7 +996,6 @@ function act(name, r) {
     case 'redo': return restore(redoStack, undoStack);
     case 'mute': return commit(() => { ensureNoteCol(); const c = curCol(); c.n[cur.str] = c.n[cur.str] === 'x' ? null : 'x'; });
     case 'addcol': return commit(() => insertAfter(emptyCol()));
-    case 'addhalf': return commit(() => insertAfter(emptyCol(true)));
     case 'delcol': return commit(() => deleteCol(false));
     case 'bar': return commit(() => insertAfter({ t: 'bar' }));
     case 'rs': return commit(() => insertAfter({ t: 'rs' }));
@@ -1170,7 +1165,7 @@ document.addEventListener('keydown', e => {
   if (k === 'ArrowLeft') move(() => { cur.col--; });
   else if (k === 'ArrowRight') {
     if (cur.col < row().cols.length - 1) move(() => { cur.col++; });
-    else commit(() => insertAfter(emptyCol(e.shiftKey)));
+    else commit(() => insertAfter(emptyCol()));
   }
   else if (k === 'ArrowUp' && e.altKey) move(() => { cur.row--; });
   else if (k === 'ArrowDown' && e.altKey) move(() => { cur.row++; });
@@ -1178,7 +1173,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'ArrowDown') move(() => { cur.str++; });
   else if (k === 'Home') move(() => { cur.col = 0; });
   else if (k === 'End') move(() => { cur.col = row().cols.length - 1; });
-  else if (k === ' ') commit(() => insertAfter(emptyCol(e.shiftKey)));
+  else if (k === ' ') commit(() => insertAfter(emptyCol()));
   else if (/^[0-9]$/.test(k)) typeDigit(k);
   else if (k === 'x' || k === 'X') act('mute');
   else if (k === '|') act('bar');
