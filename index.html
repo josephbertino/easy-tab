@@ -178,6 +178,7 @@ header { display: flex; align-items: baseline; gap: 12px 20px; flex-wrap: wrap; 
 
 /* printing shows only the plain-text tab; long rows are wrapped in script, not shrunk */
 #print-out { display: none; }
+@page { margin: 0.5in; }
 @media print {
   body > :not(#print-out) { display: none !important; }
   html, body { background: #fff; color: #000; }
@@ -907,10 +908,11 @@ async function exportTxt() {
 }
 
 // fill the print-only block with the .txt export's layout, with long rows wrapped to the page.
-// 72 characters of 11pt monospace fit inside the default margins on Letter and A4.
+// a 10pt monospace character is about 6pt wide, so 86 of them (about 518pt) fit across
+// A4, the narrower paper, inside the half-inch margins set by @page (595 - 72 = 523pt).
 // each piece is its own <pre> so a page break never splits one
 // (covers the [print] button, ⌘P and the browser menu)
-const PRINT_WIDTH = 72;
+const PRINT_WIDTH = 86;
 let pageTitle = null;
 window.addEventListener('beforeprint', () => {
   // browsers name a saved PDF after the page title, so use the song's file name while printing
